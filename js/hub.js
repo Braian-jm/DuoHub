@@ -166,13 +166,23 @@
     }
   });
 
-  // Auto-join via ?sala=CODIGO
+  // Auto-join via ?sala=CODIGO (aguarda PeerJS da CDN carregar)
   window.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams(window.location.search);
     const invite = params.get('sala');
     if (invite) {
       inputJoinCode.value = invite.toUpperCase();
-      setTimeout(() => DuoNet.joinRoom(invite), 400);
+      let tries = 0;
+      const waitPeer = setInterval(() => {
+        tries += 1;
+        if (typeof window.Peer !== 'undefined') {
+          clearInterval(waitPeer);
+          DuoNet.joinRoom(invite);
+        } else if (tries >= 25) {
+          clearInterval(waitPeer);
+          DuoNet.showToast('Erro ao carregar PeerJS. Verifique sua conexão e recarregue.');
+        }
+      }, 200);
     }
   });
 

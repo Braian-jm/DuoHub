@@ -171,17 +171,47 @@
       return null;
     }
     return new window.Peer(customId, {
+      debug: 1,
       config: {
+        iceCandidatePoolSize: 10,
         iceServers: [
           { urls: 'stun:stun.l.google.com:19302' },
           { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' }
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun.relay.metered.ca:80' },
+          {
+            urls: 'turn:standard.relay.metered.ca:80',
+            username: 'e8dd65b92f6dde64e52452f0',
+            credential: 'uWdWNmkhvyqTWB2a'
+          },
+          {
+            urls: 'turn:standard.relay.metered.ca:80?transport=tcp',
+            username: 'e8dd65b92f6dde64e52452f0',
+            credential: 'uWdWNmkhvyqTWB2a'
+          },
+          {
+            urls: 'turn:standard.relay.metered.ca:443',
+            username: 'e8dd65b92f6dde64e52452f0',
+            credential: 'uWdWNmkhvyqTWB2a'
+          },
+          {
+            urls: 'turns:standard.relay.metered.ca:443?transport=tcp',
+            username: 'e8dd65b92f6dde64e52452f0',
+            credential: 'uWdWNmkhvyqTWB2a'
+          }
         ]
       }
     });
   }
 
   function attachPeerMediaAndErrors(p) {
+    p.on('disconnected', () => {
+      if (!p.destroyed) {
+        emit('conn-message', 'Reconectando ao servidor de sinalização...');
+        try { p.reconnect(); } catch {}
+      }
+    });
+
     p.on('call', (call) => {
       if (state.incomingCall && state.incomingCall !== call) {
         try { state.incomingCall.close(); } catch {}
@@ -207,13 +237,26 @@
         showToast('Código ocupado, gerando novo código...');
         createRoom();
       } else if (err.type === 'peer-unavailable') {
-        showToast('Sala não encontrada! Confira o código com seu amigo.');
-        disconnect();
-        emit('conn-message', 'Sala não encontrada. Verifique o código digitado.');
+        showToast('Sala não encontrada! Confira se seu amigo está com a aba aberta.');
+        disconnect(true);
+        emit('conn-message', 'Sala não encontrada. Peça para seu amigo criar uma nova sala.');
+      } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
+        emit('conn-message', 'Erro de rede com o servidor PeerJS. Tente novamente.');
+        showToast('Falha na rede ao falar com o servidor de salas.');
       } else {
+        emit('conn-message', `Erro de conexão: ${err.type || err.message}`);
         showToast('Aviso de rede: ' + (err.type || err.message));
       }
     });
+  }
+
+  let connectTimeoutId = null;
+
+  function clearConnectTimeout() {
+    if (connectTimeoutId) {
+      clearTimeout(connectTimeoutId);
+      connectTimeoutId = null;
+    }
   }
 
   function bindDataConn(conn) {
@@ -223,7 +266,29 @@
     state.dataConn = conn;
     state.remotePeerId = conn.peer;
 
+    clearConnectTimeout();
+    connectTimeoutId = setTimeout(() => {
+      if (!state.connected && state.dataConn === conn) {
+        emit('conn-message', 'Tempo esgotado no túnel P2P (NAT/Firewall). Tente inverter quem cria a sala ou reconectar.');
+        showToast('Conexão demorou demais (bloqueio de rede/NAT). Tente inverter quem cria a sala!');
+      }
+    }, 15000);
+
+    if (conn.peerConnection) {
+      conn.peerConnection.addEventListener('iceconnectionstatechange', () => {
+        const iceState = conn.peerConnection.iceConnectionState;
+        if (iceState === 'checking') {
+          emit('conn-message', 'Negociando conexão direta / TURN com seu amigo...');
+        } else if (iceState === 'failed') {
+          clearConnectTimeout();
+          emit('conn-message', 'Falha no túnel WebRTC (NAT restrito). Tente inverter quem cria a sala.');
+          showToast('Falha no túnel de rede (NAT). Tentem inverter quem cria a sala!');
+        }
+      });
+    }
+
     conn.on('open', () => {
+      clearConnectTimeout();
       state.connected = true;
       send('sys', {
         type: 'hello',
@@ -240,7 +305,13 @@
 
     conn.on('data', handleRawIncoming);
 
+    conn.on('error', (err) => {
+      clearConnectTimeout();
+      emit('conn-message', `Erro no canal de dados: ${err && err.message ? err.message : 'desconhecido'}`);
+    });
+
     conn.on('close', () => {
+      clearConnectTimeout();
       state.connected = false;
       state.remotePeerId = null;
       state.remoteScreenStream = null;
@@ -310,6 +381,7 @@
   }
 
   function disconnect(silent = false) {
+    clearConnectTimeout();
     if (state.outgoingCall) {
       try { state.outgoingCall.close(); } catch {}
       state.outgoingCall = null;
