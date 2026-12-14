@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DuoHub — Nosso Espaço de Jogos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" defer></script>
+  <script src="js/network.js" defer></script>
+  <script src="js/hub.js" defer></script>
+  <script src="js/duoscreen.js" defer></script>
+  <script src="js/gameboxd.js" defer></script>
+  <script src="js/rpg.js" defer></script>
+  <script src="js/tetris.js" defer></script>
+  <script src="js/daily.js" defer></script>
+</head>
+<body>
+  <!-- ==================== BARRA GLOBAL DO PORTAL ==================== -->
+  <header id="topbar" class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <span class="brand-name">DuoHub</span>
+      </div>
+
+      <!-- Navegação Principal entre as 5 Abas -->
+      <nav class="main-nav" aria-label="Funcionalidades do site">
+        <button class="nav-tab active" data-tab="duoscreen">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+            <line x1="12" y1="3" x2="12" y2="17"></line>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+          </svg>
+          <span>Telas</span>
+        </button>
+
+        <button class="nav-tab" data-tab="gameboxd">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+            <circle cx="8.5" cy="12" r="2"></circle>
+            <circle cx="12" cy="12" r="2"></circle>
+            <circle cx="15.5" cy="12" r="2"></circle>
+          </svg>
+          <span>Gameboxd</span>
+        </button>
+
+        <button class="nav-tab" data-tab="rpg">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5 12 2"></polygon>
+            <line x1="12" y1="22" x2="12" y2="15.5"></line>
+            <polyline points="22 8.5 12 15.5 2 8.5"></polyline>
+          </svg>
+          <span>RPG Cartas</span>
+        </button>
+
+        <button class="nav-tab" data-tab="tetris">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="6" height="6"></rect>
+            <rect x="9" y="3" width="6" height="6"></rect>
+            <rect x="9" y="9" width="6" height="6"></rect>
+            <rect x="15" y="9" width="6" height="6"></rect>
+          </svg>
+          <span>Tetris 20</span>
+        </button>
+
+        <button class="nav-tab" data-tab="daily">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="13" r="8"></circle>
+            <polyline points="12 9 12 13 15 15"></polyline>
+            <line x1="9" y1="2" x2="15" y2="2"></line>
+          </svg>
+          <span>Daily Games</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Conexão Global P2P com o Amigo -->
+    <div class="topbar-right">
+      <div class="room-bar">
+        <button id="btnOpenRoomModal" class="btn btn-room" title="Conectar sala P2P (vale para todas as abas!)">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+            <circle cx="9" cy="7" r="4"></circle>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+          </svg>
+          <span id="roomStatusText">Conectar com Amigo</span>
+          <span id="peerBadge" class="status-pill offline">Offline</span>
+        </button>
+
+        <div id="quickCodeBox" class="quick-code hidden">
+          <code id="activeRoomCode">----</code>
+          <button id="btnCopyInvite" class="icon-btn-sm" title="Copiar link de convite">
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <button id="btnFullscreenApp" class="icon-btn" title="Tela Cheia">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+        </svg>
+      </button>
+
+      <button id="btnToggleTopbar" class="icon-btn" title="Ocultar barra superior">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="18 15 12 9 6 15"></polyline>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <button id="btnShowTopbar" class="show-topbar-tab hidden" title="Mostrar menu">
+    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+      <polyline points="6 9 12 15 18 9"></polyline>
+    </svg>
+    <span>Menu</span>
+  </button>
+
+  <!-- ==================== CONTEÚDO DAS ABAS ==================== -->
+  <div class="views-container">
+
+    <!-- ======================================================================= -->
+    <!-- ABA 1: TELAS (DUOSCREEN - JANELAS DO SISTEMA)                           -->
+    <!-- ======================================================================= -->
+    <section id="view-duoscreen" class="tab-view active" aria-label="Telas Compartilhadas">
+      <div class="subtoolbar">
+        <div class="subtoolbar-left">
+          <span class="subtoolbar-label">Layout das Janelas:</span>
+          <div class="layout-group" role="group">
+            <button class="layout-btn active" data-layout="50-50">
+              <span class="layout-icon split-50"></span><span>50 / 50</span>
+            </button>
+            <button class="layout-btn" data-layout="35-65">
+              <span class="layout-icon split-35"></span><span>35 / 65</span>
+            </button>
+            <button class="layout-btn" data-layout="25-75">
+              <span class="layout-icon split-25"></span><span>25 / 75</span>
+            </button>
+            <button class="layout-btn" data-layout="pip-left">
+              <span class="layout-icon split-pip"></span><span>Flutuante</span>
+            </button>
+          </div>
+          <button id="btnSwapWindows" class="btn btn-ghost btn-sm" title="Inverter Esquerda ⇄ Direita">
+            ⇄ Inverter Lados
+          </button>
+        </div>
+        <div class="subtoolbar-right">
+          <div id="minimizedTray" class="minimized-tray"></div>
+          <button id="btnSelectMyScreenTop" class="btn btn-primary btn-sm">
+            Selecionar Minha Tela / Jogo
+          </button>
+        </div>
+      </div>
+
+      <div id="desktop" class="desktop">
+        <div id="snapPreview" class="snap-preview hidden"></div>
+
+        <div id="splitDivider" class="split-divider" title="Arraste para redimensionar as duas janelas">
+          <div class="split-divider-grip"><span></span><span></span><span></span></div>
+        </div>
+
+        <!-- Janela Esquerda: Tela do Amigo -->
+        <section id="winFriend" class="os-window" data-win="friend">
+          <div class="resize-handle rh-n" data-dir="n"></div>
+          <div class="resize-handle rh-s" data-dir="s"></div>
+          <div class="resize-handle rh-e" data-dir="e"></div>
+          <div class="resize-handle rh-w" data-dir="w"></div>
+          <div class="resize-handle rh-nw" data-dir="nw"></div>
+          <div class="resize-handle rh-ne" data-dir="ne"></div>
+          <div class="resize-handle rh-sw" data-dir="sw"></div>
+          <div class="resize-handle rh-se" data-dir="se"></div>
+
+          <div class="win-titlebar">
+            <div class="win-title-left">
+              <span class="win-indicator friend-color"></span>
+              <span id="friendWinTitle" class="win-title">Tela do Amigo</span>
+              <span id="friendResBadge" class="win-meta hidden">Ao vivo</span>
+            </div>
+            <div class="win-controls" data-no-drag>
+              <div class="volume-control" title="Volume do amigo">
+                <button id="btnMuteFriend" class="win-ctrl-btn" aria-label="Silenciar">
+                  <svg id="iconVolOn" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                  <svg id="iconVolOff" class="hidden" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                  </svg>
+                </button>
+                <input id="friendVolume" type="range" min="0" max="100" value="100" class="vol-slider" />
+              </div>
+              <button class="win-ctrl-btn btn-fit" data-target="friendVideo" title="Ajustar / Preencher">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <path d="M9 3v18M15 3v18"></path>
+                </svg>
+              </button>
+              <button id="btnPipFriend" class="win-ctrl-btn" title="Picture-in-Picture">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                  <rect x="12" y="11" width="8" height="7" rx="1" fill="currentColor" fill-opacity="0.25"></rect>
+                </svg>
+              </button>
+              <button id="btnCaptureLocalFriend" class="win-ctrl-btn" title="Capturar janela local (ex: Discord)">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+              </button>
+              <button class="win-ctrl-btn btn-minimize" data-win="friend" title="Minimizar">—</button>
+              <button class="win-ctrl-btn btn-maximize" data-win="friend" title="Maximizar">□</button>
+            </div>
+          </div>
+
+          <div class="win-body">
+            <video id="friendVideo" class="screen-video" autoplay playsinline></video>
+            <div id="friendPlaceholder" class="win-placeholder">
+              <div class="placeholder-card">
+                <div class="placeholder-icon friend-glow">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                  </svg>
+                </div>
+                <h3>Tela do Amigo (Esquerda)</h3>
+                <p>Conecte-se em uma sala no topo para receber a tela dele ao vivo, ou capture uma janela local do seu PC.</p>
+                <div class="placeholder-actions">
+                  <button id="btnConnectFriendCard" class="btn btn-friend">Conectar Sala P2P</button>
+                  <button id="btnLocalFriendCard" class="btn btn-secondary">Capturar Janela Local</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Janela Direita: Minha Tela -->
+        <section id="winMe" class="os-window active-window" data-win="me">
+          <div class="resize-handle rh-n" data-dir="n"></div>
+          <div class="resize-handle rh-s" data-dir="s"></div>
+          <div class="resize-handle rh-e" data-dir="e"></div>
+          <div class="resize-handle rh-w" data-dir="w"></div>
+          <div class="resize-handle rh-nw" data-dir="nw"></div>
+          <div class="resize-handle rh-ne" data-dir="ne"></div>
+          <div class="resize-handle rh-sw" data-dir="sw"></div>
+          <div class="resize-handle rh-se" data-dir="se"></div>
+
+          <div class="win-titlebar">
+            <div class="win-title-left">
+              <span class="win-indicator me-color"></span>
+              <span class="win-title">Minha Tela (Meu Jogo)</span>
+              <span id="myResBadge" class="win-meta hidden">60 FPS</span>
+            </div>
+            <div class="win-controls" data-no-drag>
+              <button id="btnChangeMyScreen" class="win-ctrl-btn" title="Trocar tela">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                  <line x1="8" y1="21" x2="16" y2="21"></line>
+                </svg>
+              </button>
+              <button id="btnStopMyScreen" class="win-ctrl-btn danger-hover hidden" title="Parar captura">■</button>
+              <button class="win-ctrl-btn btn-fit" data-target="myVideo" title="Ajustar / Preencher">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <path d="M9 3v18M15 3v18"></path>
+                </svg>
+              </button>
+              <button class="win-ctrl-btn btn-minimize" data-win="me" title="Minimizar">—</button>
+              <button class="win-ctrl-btn btn-maximize" data-win="me" title="Maximizar">□</button>
+            </div>
+          </div>
+
+          <div class="win-body">
+            <video id="myVideo" class="screen-video" autoplay muted playsinline></video>
+            <div id="myPlaceholder" class="win-placeholder">
+              <div class="placeholder-card">
+                <div class="placeholder-icon me-glow">
+                  <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                    <line x1="8" y1="21" x2="16" y2="21"></line>
+                    <line x1="12" y1="17" x2="12" y2="21"></line>
+                  </svg>
+                </div>
+                <h3>Minha Tela (Direita)</h3>
+                <p>Selecione a janela do seu jogo ou monitor. Arraste ou redimensione as duas janelas como no computador!</p>
+                <div class="placeholder-actions">
+                  <button id="btnSelectMyScreenCard" class="btn btn-primary btn-lg">Selecionar Minha Tela / Jogo</button>
+                </div>
+                <label class="toggle-option">
+                  <input type="checkbox" id="chkShareToFriend" checked />
+                  <span>Transmitir minha tela para o amigo conectado</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- ABA 2: GAMEBOXD ("LETTERBOXD" DE JOGOS COMPARTILHADO)                    -->
+    <!-- ======================================================================= -->
+    <section id="view-gameboxd" class="tab-view scrollable-view" aria-label="Gameboxd Compartilhado">
+      <div class="page-wrap">
+        <div class="section-hero">
+          <div>
+            <span class="eyebrow">Diário & Reviews em Dupla</span>
+            <h1>Gameboxd</h1>
+            <p>O catálogo de jogos de vocês dois sincronizado em tempo real: notas, reviews, favoritos e lista do que jogar juntos.</p>
+          </div>
+          <div class="hero-actions">
+            <div id="gbxStats" class="gbx-stats-row"></div>
+            <button id="btnAddGameModal" class="btn btn-primary btn-lg">+ Adicionar Jogo</button>
+          </div>
+        </div>
+
+        <div class="gbx-toolbar">
+          <div class="filter-pills" id="gbxFilterGroup">
+            <button class="pill-btn active" data-filter="all">Todos</button>
+            <button class="pill-btn" data-filter="playing">Jogando</button>
+            <button class="pill-btn" data-filter="completed">Zerados</button>
+            <button class="pill-btn" data-filter="backlog">Queremos Jogar</button>
+            <button class="pill-btn" data-filter="dropped">Dropados</button>
+          </div>
+
+          <div class="gbx-search-sort">
+            <input id="gbxSearch" type="search" placeholder="Buscar jogo..." class="input-dark" />
+            <select id="gbxSort" class="input-dark">
+              <option value="recent">Mais recentes</option>
+              <option value="rating">Maior média da dupla</option>
+              <option value="title">Ordem A–Z</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="gbxGrid" class="gbx-grid"></div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- ABA 3: RPG DE CARTAS & DADOS (D6 -> PERSONAGEM + CARTAS -> PARTIDA D20)  -->
+    <!-- ======================================================================= -->
+    <section id="view-rpg" class="tab-view scrollable-view" aria-label="RPG de Cartas">
+      <div class="page-wrap">
+        <!-- Cabeçalho da Sessão de RPG -->
+        <div class="rpg-topbar">
+          <div>
+            <span class="eyebrow">Mesa Cooperativa / Versus</span>
+            <h1>RPG de Cartas &amp; D20</h1>
+          </div>
+          <div class="rpg-topbar-actions">
+            <span id="rpgPhaseBadge" class="phase-badge">Aguardando Início</span>
+            <button id="btnRpgReset" class="btn btn-secondary btn-sm">Nova Sessão (Rolar D6)</button>
+          </div>
+        </div>
+
+        <!-- FASE 0: LOBBY DE ENTRADA -->
+        <div id="rpgStageLobby" class="rpg-stage">
+          <div class="rpg-lobby-card">
+            <div class="dice-hero-icon">🎲</div>
+            <h2>Prontos para começar a aventura?</h2>
+            <p>
+              Assim que os dois entrarem nesta aba (ou clicarem abaixo), um <strong>dado D6</strong> será rolado automaticamente para cada um definindo quantas cartas cada jogador terá para criar seu personagem!
+            </p>
+            <div id="rpgPresenceInfo" class="rpg-presence-box"></div>
+            <div class="placeholder-actions">
+              <button id="btnRpgStartSession" class="btn btn-friend btn-lg">Rolar 1d6 e Iniciar Criação!</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- FASE 1: CRIAÇÃO DE PERSONAGEM E CARTAS (APÓS ROLAR D6) -->
+        <div id="rpgStageSetup" class="rpg-stage hidden">
+          <div class="rpg-d6-banner">
+            <div class="d6-result-card me">
+              <span class="d6-label">Seu D6 rolou:</span>
+              <strong id="rpgMyD6Value" class="d6-number">?</strong>
+              <span id="rpgMyCardQuota" class="d6-sub">Você tem ? cartas</span>
+            </div>
+            <div class="d6-vs">✦</div>
+            <div class="d6-result-card friend">
+              <span id="rpgFriendD6Label" class="d6-label">D6 do Amigo:</span>
+              <strong id="rpgFriendD6Value" class="d6-number">?</strong>
+              <span id="rpgFriendReadyStatus" class="d6-sub">Criando personagem...</span>
+            </div>
+          </div>
+
+          <div class="rpg-creator-box">
+            <div class="rpg-char-row">
+              <div class="form-group flex-1">
+                <label for="rpgCharName">Nome do Seu Personagem *</label>
+                <input id="rpgCharName" type="text" maxlength="40" class="input-dark input-lg" placeholder="Ex: Sir Kaelen, Mago das Cinzas..." />
+              </div>
+              <div class="form-group" style="width: 150px;">
+                <label for="rpgCharHp">Vida Inicial (HP)</label>
+                <input id="rpgCharHp" type="number" min="1" max="999" value="20" class="input-dark input-lg" />
+              </div>
+            </div>
+
+            <h3 class="cards-builder-title">Escreva suas Cartas (adicione texto e foto opcional em cada uma)</h3>
+            <div id="rpgCardsBuilderGrid" class="rpg-cards-builder-grid"></div>
+
+            <div class="rpg-setup-footer">
+              <button id="btnRpgConfirmReady" class="btn btn-primary btn-lg">
+                Confirmar Personagem e Cartas — Estou Pronto!
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- FASE 2: PARTIDA EM ANDAMENTO (USAR CARTAS + ROLAR D20 LIVREMENTE) -->
+        <div id="rpgStagePlay" class="rpg-stage hidden">
+          <!-- Painel dos Dois Personagens -->
+          <div class="rpg-players-hud">
+            <div class="rpg-hero-hud me">
+              <div class="hud-info">
+                <span class="hud-tag">Seu Personagem</span>
+                <h3 id="playMyCharName">Herói</h3>
+                <span id="playMyCardsCount" class="hud-cards-left">0 cartas</span>
+              </div>
+              <div class="hud-hp-box">
+                <button id="btnHpMinus" class="hp-btn">−</button>
+                <div class="hp-readout">
+                  <span class="hp-label">HP</span>
+                  <strong id="playMyHp">20</strong>
+                </div>
+                <button id="btnHpPlus" class="hp-btn">+</button>
+              </div>
+            </div>
+
+            <!-- Botão Central de Rolar D20 a qualquer momento -->
+            <div class="rpg-d20-center">
+              <button id="btnRollD20" class="btn-d20" title="Rolar um D20 agora!">
+                <span class="d20-poly">20</span>
+                <span class="d20-text">Rolar D20</span>
+              </button>
+              <div id="lastD20Display" class="last-d20-pill">Clique para rolar 1d20</div>
+            </div>
+
+            <div class="rpg-hero-hud friend">
+              <div class="hud-info">
+                <span class="hud-tag" id="playFriendTag">Personagem do Amigo</span>
+                <h3 id="playFriendCharName">Aguardando...</h3>
+                <span id="playFriendCardsCount" class="hud-cards-left">0 cartas</span>
+              </div>
+              <div class="hud-hp-box">
+                <div class="hp-readout">
+                  <span class="hp-label">HP</span>
+                  <strong id="playFriendHp">20</strong>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rpg-table-layout">
+            <!-- Mão de Cartas do Jogador -->
+            <div class="rpg-hand-panel">
+              <div class="panel-header-inline">
+                <h3>Minhas Cartas</h3>
+                <span class="muted-hint">Clique em "Usar Carta" para jogá-la na mesa</span>
+              </div>
+              <div id="rpgMyHandGrid" class="rpg-hand-grid"></div>
+            </div>
+
+            <!-- Mesa / Feed de Cartas Jogadas, D20 e Ações -->
+            <div class="rpg-board-panel">
+              <div class="panel-header-inline">
+                <h3>Mesa da Aventura (Ao Vivo)</h3>
+              </div>
+              <div id="rpgSpotlight" class="rpg-spotlight hidden"></div>
+              <div id="rpgEventFeed" class="rpg-event-feed"></div>
+              <form id="rpgChatForm" class="rpg-action-bar">
+                <input id="rpgActionInput" type="text" class="input-dark" placeholder="Narrar ação ou fala do personagem..." maxlength="200" />
+                <button type="submit" class="btn btn-secondary">Enviar</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- ABA 4: TETRIS DE 20 ESPAÇOS (10 ESQUERDA + 10 DIREITA COOPERATIVO)       -->
+    <!-- ======================================================================= -->
+    <section id="view-tetris" class="tab-view scrollable-view" aria-label="Tetris Cooperativo de 20 Espaços">
+      <div class="tetris-page">
+        <div class="tetris-sidebar left">
+          <div class="tetris-player-card friend-border">
+            <span class="tp-zone">Colunas 1 – 10 (Esquerda)</span>
+            <strong id="tetLeftPlayerName">Jogador da Esquerda</strong>
+            <div class="next-piece-box">
+              <span>Próxima Peça</span>
+              <canvas id="tetNextLeft" width="96" height="76"></canvas>
+            </div>
+          </div>
+
+          <div class="tetris-rules-card">
+            <h4>Regra dos 20 Espaços</h4>
+            <p>O tabuleiro tem <strong>20 colunas</strong> de largura. Cada jogador controla suas peças dentro das suas <strong>10 colunas</strong>.</p>
+            <p>Uma linha só quebra quando vocês dois preencherem os <strong>20 blocos inteiros</strong> de ponta a ponta!</p>
+          </div>
+        </div>
+
+        <div class="tetris-center">
+          <div class="tetris-hud-top">
+            <div class="tet-stat">
+              <span>Pontuação da Dupla</span>
+              <strong id="tetScore">0</strong>
+            </div>
+            <div class="tet-stat">
+              <span>Linhas de 20</span>
+              <strong id="tetLines">0</strong>
+            </div>
+            <div class="tet-stat">
+              <span>Nível</span>
+              <strong id="tetLevel">1</strong>
+            </div>
+          </div>
+
+          <div class="tetris-canvas-wrap">
+            <canvas id="tetrisCanvas" width="520" height="520"></canvas>
+            <div id="tetrisOverlay" class="tetris-overlay">
+              <h2 id="tetOverlayTitle">Tetris Cooperativo 20×20</h2>
+              <p id="tetOverlaySub">10 colunas para cada um • Quebrem linhas completas de 20 espaços!</p>
+              <div class="tet-mode-Row">
+                <button id="btnStartTetrisCoop" class="btn btn-primary btn-lg">Iniciar Partida Online (P2P)</button>
+                <button id="btnStartTetrisLocal" class="btn btn-secondary">2 Jogadores no Mesmo PC (WASD + Setas)</button>
+              </div>
+              <div class="tet-side-selector">
+                <span>Seu lado online:</span>
+                <button id="btnTetSideLeft" class="pill-btn active">Esquerda (1–10)</button>
+                <button id="btnTetSideRight" class="pill-btn">Direita (11–20)</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tetris-sidebar right">
+          <div class="tetris-player-card me-border">
+            <span class="tp-zone">Colunas 11 – 20 (Direita)</span>
+            <strong id="tetRightPlayerName">Jogador da Direita</strong>
+            <div class="next-piece-box">
+              <span>Próxima Peça</span>
+              <canvas id="tetNextRight" width="96" height="76"></canvas>
+            </div>
+          </div>
+
+          <div class="tetris-controls-card">
+            <h4>Controles</h4>
+            <ul>
+              <li><kbd>←</kbd> <kbd>→</kbd> ou <kbd>A</kbd> <kbd>D</kbd> Mover</li>
+              <li><kbd>↑</kbd> ou <kbd>W</kbd> Girar peça</li>
+              <li><kbd>↓</kbd> ou <kbd>S</kbd> Descer rápido</li>
+              <li><kbd>Espaço</kbd> Queda instantânea</li>
+            </ul>
+            <button id="btnResetTetris" class="btn btn-ghost btn-sm full-width" style="margin-top:8px;">Reiniciar Tabuleiro</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================================================================= -->
+    <!-- ABA 5: DAILY GAMES CRONOMETRADOS (TERMO & CONTEXTO SIMULTÂNEOS)          -->
+    <!-- ======================================================================= -->
+    <section id="view-daily" class="tab-view scrollable-view" aria-label="Daily Games Cronometrados">
+      <div class="page-wrap">
+        <div class="daily-header">
+          <div>
+            <span class="eyebrow">Corrida Sincronizada</span>
+            <h1>Daily Games Cronometrados</h1>
+            <p>Iniciem exatamente ao mesmo tempo e descubram quem resolve a palavra primeiro!</p>
+          </div>
+
+          <div class="daily-mode-tabs">
+            <button class="daily-game-btn active" data-dgame="termo">🔤 Termo (5 Letras)</button>
+            <button class="daily-game-btn" data-dgame="contexto">🧭 Contexto (Semântico)</button>
+          </div>
+        </div>
+
+        <!-- Barra de Cronômetro, Contagem Regressiva e Pódio de Quem Terminou Primeiro -->
+        <div class="race-arena-bar">
+          <div class="race-timer-box">
+            <span class="timer-label" id="dailyRoundLabel">Desafio Diário</span>
+            <strong id="dailyTimerDisplay" class="timer-digits">00:00.0</strong>
+          </div>
+
+          <div class="race-controls">
+            <button id="btnStartDailyRace" class="btn btn-friend btn-lg">
+              ⏱ Iniciar Corrida do Dia Juntos!
+            </button>
+            <button id="btnStartRandomRace" class="btn btn-secondary" title="Jogar uma palavra extra aleatória sincronizada">
+              🎲 Rodada Extra
+            </button>
+          </div>
+
+          <div id="racePodiumBox" class="race-podium-box">
+            <div class="racer-chip me">
+              <span class="racer-dot me"></span>
+              <span id="racerMeName">Você</span>:
+              <strong id="racerMeStatus">Aguardando</strong>
+            </div>
+            <div class="racer-chip friend">
+              <span class="racer-dot friend"></span>
+              <span id="racerFriendName">Amigo</span>:
+              <strong id="racerFriendStatus">Aguardando</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Banner de Vencedor (Quem terminou primeiro!) -->
+        <div id="dailyWinnerBanner" class="winner-banner hidden"></div>
+
+        <!-- Overlay de Contagem Regressiva 3, 2, 1 -->
+        <div id="dailyCountdownOverlay" class="countdown-overlay hidden">
+          <div class="countdown-num" id="countdownNumber">3</div>
+          <p>Preparados! Vai começar ao mesmo tempo...</p>
+        </div>
+
+        <!-- SUB-JOGO 1: TERMO -->
+        <div id="dailyTermoArea" class="daily-play-grid">
+          <div class="termo-main-col">
+            <div id="termoBoard" class="termo-board"></div>
+            <div id="termoKeyboard" class="termo-keyboard"></div>
+          </div>
+
+          <div class="daily-rival-col">
+            <div class="rival-card">
+              <h3 id="termoRivalTitle">Progresso do Amigo (Sem Spoiler)</h3>
+              <div id="termoRivalMiniBoard" class="termo-mini-board"></div>
+              <p id="termoRivalCaption" class="muted-hint">As cores das tentativas aparecem aqui ao vivo!</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- SUB-JOGO 2: CONTEXTO -->
+        <div id="dailyContextoArea" class="daily-play-grid hidden">
+          <div class="contexto-main-col">
+            <form id="contextoForm" class="contexto-input-bar">
+              <input id="contextoInput" type="text" class="input-dark input-lg" placeholder="Digite uma palavra e pressione Enter..." autocomplete="off" disabled />
+              <button type="submit" id="btnContextoGuess" class="btn btn-primary btn-lg" disabled>Chutar</button>
+              <button type="button" id="btnContextoHint" class="btn btn-secondary" title="Revela uma palavra próxima" disabled>💡 Dica</button>
+            </form>
+
+            <div class="contexto-meta-row">
+              <span id="contextoAttemptsLabel">Tentativas: 0</span>
+              <span id="contextoBestLabel">Melhor posição: —</span>
+            </div>
+
+            <div id="contextoLastGuess" class="contexto-last-wrap hidden"></div>
+            <div id="contextoHistoryList" class="contexto-list"></div>
+          </div>
+
+          <div class="daily-rival-col">
+            <div class="rival-card">
+              <h3 id="contextoRivalTitle">Radar do Amigo</h3>
+              <div class="rival-contexto-stats">
+                <div class="rc-stat">
+                  <span>Tentativas dele</span>
+                  <strong id="ctxRivalTries">0</strong>
+                </div>
+                <div class="rc-stat">
+                  <span>Mais perto (#1 = secreto)</span>
+                  <strong id="ctxRivalBest">—</strong>
+                </div>
+              </div>
+              <div id="ctxRivalBars" class="ctx-rival-bars"></div>
+              <p class="muted-hint">Mostra quão quente seu amigo está sem revelar as palavras!</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL ADICIONAR / EDITAR JOGO NO GAMEBOXD ==================== -->
+  <div id="gbxModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h2 id="gbxModalTitle">Adicionar Jogo ao Gameboxd</h2>
+          <p class="modal-subtitle">Aparecerá automaticamente para vocês dois!</p>
+        </div>
+        <button id="btnCloseGbxModal" class="icon-btn">✕</button>
+      </div>
+      <form id="gbxForm" class="modal-body">
+        <input type="hidden" id="gbxEditId" />
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="gbxTitleInput">Nome do Jogo *</label>
+            <input id="gbxTitleInput" type="text" required maxlength="80" class="input-dark" placeholder="Ex: Baldur's Gate 3, Elden Ring, It Takes Two..." />
+          </div>
+          <div class="form-group">
+            <label for="gbxStatusInput">Status da Dupla</label>
+            <select id="gbxStatusInput" class="input-dark">
+              <option value="playing">🎮 Jogando</option>
+              <option value="completed">🏆 Zerado</option>
+              <option value="backlog">📌 Queremos Jogar</option>
+              <option value="dropped">💤 Dropado</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="gbxGenreInput">Gênero / Plataforma</label>
+            <input id="gbxGenreInput" type="text" maxlength="40" class="input-dark" placeholder="Ex: Co-op / PC / RPG" />
+          </div>
+          <div class="form-group">
+            <label for="gbxCoverUrlInput">Capa (Link da imagem ou enviar arquivo)</label>
+            <div class="cover-upload-row">
+              <input id="gbxCoverUrlInput" type="url" class="input-dark" placeholder="https://..." />
+              <label class="btn btn-secondary btn-sm file-btn">
+                Foto
+                <input id="gbxCoverFileInput" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="gbx-review-box">
+          <h4>Sua Avaliação (<span id="gbxReviewerName">Você</span>)</h4>
+          <div class="rating-row">
+            <label for="gbxMyRating">Sua Nota (0.5 a 5.0 ★):</label>
+            <input id="gbxMyRating" type="range" min="0" max="5" step="0.5" value="4.5" />
+            <strong id="gbxMyRatingVal" class="star-readout">4.5 ★</strong>
+            <label class="fav-check">
+              <input type="checkbox" id="gbxMyFav" />
+              <span>♥ Favorito</span>
+            </label>
+          </div>
+          <textarea id="gbxMyReview" rows="3" maxlength="500" class="input-dark" placeholder="Escreva sua review ou comentário sobre o jogo..."></textarea>
+        </div>
+
+        <div class="modal-footer-actions">
+          <button type="button" id="btnDeleteGbxGame" class="btn btn-danger-ghost hidden">Excluir Jogo</button>
+          <div style="flex:1"></div>
+          <button type="button" id="btnCancelGbxModal" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Salvar e Sincronizar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL GLOBAL DE SALA P2P ==================== -->
+  <div id="roomModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2>Conectar Sala com Amigo</h2>
+          <p class="modal-subtitle">Uma única conexão sincroniza Telas, Gameboxd, RPG, Tetris 20 e Daily Games!</p>
+        </div>
+        <button id="btnCloseModal" class="icon-btn">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="field-row">
+          <label for="inputNickname">Seu Nome / Apelido</label>
+          <input id="inputNickname" type="text" maxlength="20" placeholder="Ex: Kel" />
+        </div>
+
+        <div class="room-panels">
+          <div class="room-panel">
+            <div class="panel-badge">Opção 1</div>
+            <h3>Criar Sala</h3>
+            <p>Gere um código de 6 caracteres e envie o código ou link para seu amigo.</p>
+            <button id="btnCreateRoom" class="btn btn-friend full-width">Criar Nova Sala</button>
+
+            <div id="createdRoomInfo" class="created-room-box hidden">
+              <div class="code-display-row">
+                <span class="code-label">Código:</span>
+                <strong id="modalRoomCode" class="room-code-big">------</strong>
+              </div>
+              <div class="invite-buttons">
+                <button id="btnCopyCodeModal" class="btn btn-secondary btn-sm">Copiar Código</button>
+                <button id="btnCopyLinkModal" class="btn btn-primary btn-sm">Copiar Link Direto</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="room-panel">
+            <div class="panel-badge">Opção 2</div>
+            <h3>Entrar na Sala</h3>
+            <p>Digite o código criado pelo seu amigo para conectar tudo imediatamente.</p>
+            <div class="join-input-group">
+              <input id="inputJoinCode" type="text" maxlength="12" placeholder="Ex: KEL482" autocomplete="off" />
+              <button id="btnJoinRoom" class="btn btn-primary">Entrar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="connection-status-bar">
+          <span id="modalStatusDot" class="dot-status"></span>
+          <span id="modalStatusMsg">Nenhuma sala conectada no momento.</span>
+          <button id="btnDisconnectRoom" class="btn btn-danger-ghost btn-sm hidden">Desconectar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast de Notificações -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+</body>
+</html>
