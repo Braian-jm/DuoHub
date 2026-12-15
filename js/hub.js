@@ -166,21 +166,21 @@
     }
   });
 
-  // Auto-join via ?sala=CODIGO (aguarda PeerJS da CDN carregar)
+  // Auto-join via ?sala=CODIGO (aguarda biblioteca MQTT carregar)
   window.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams(window.location.search);
     const invite = params.get('sala');
     if (invite) {
       inputJoinCode.value = invite.toUpperCase();
       let tries = 0;
-      const waitPeer = setInterval(() => {
+      const waitLib = setInterval(() => {
         tries += 1;
-        if (typeof window.Peer !== 'undefined') {
-          clearInterval(waitPeer);
+        if (typeof window.mqtt !== 'undefined') {
+          clearInterval(waitLib);
           DuoNet.joinRoom(invite);
         } else if (tries >= 25) {
-          clearInterval(waitPeer);
-          DuoNet.showToast('Erro ao carregar PeerJS. Verifique sua conexão e recarregue.');
+          clearInterval(waitLib);
+          DuoNet.showToast('Erro ao carregar rede. Verifique sua conexão e recarregue.');
         }
       }, 200);
     }

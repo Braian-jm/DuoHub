@@ -1,24 +1,62 @@
 (() => {
   'use strict';
 
-  const PEER_PREFIX = 'duohub-kel-v2-';
+  const TOPIC_PREFIX = 'duohub-kel-v3/room/';
+  const BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt'
+  ];
 
-  const listeners = new Map(); // channel -> Set<fn>
+  const ICE_CONFIG = {
+    iceCandidatePoolSize: 8,
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.relay.metered.ca:80' },
+      {
+        urls: 'turn:standard.relay.metered.ca:80',
+        username: 'e8dd65b92f6dde64e52452f0',
+        credential: 'uWdWNmkhvyqTWB2a'
+      },
+      {
+        urls: 'turn:standard.relay.metered.ca:80?transport=tcp',
+        username: 'e8dd65b92f6dde64e52452f0',
+        credential: 'uWdWNmkhvyqTWB2a'
+      },
+      {
+        urls: 'turn:standard.relay.metered.ca:443',
+        username: 'e8dd65b92f6dde64e52452f0',
+        credential: 'uWdWNmkhvyqTWB2a'
+      },
+      {
+        urls: 'turns:standard.relay.metered.ca:443?transport=tcp',
+        username: 'e8dd65b92f6dde64e52452f0',
+        credential: 'uWdWNmkhvyqTWB2a'
+      }
+    ]
+  };
+
+  const listeners = new Map();
+  const incomingChunks = new Map();
+
+  const myClientId = 'dh_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
   const state = {
-    peer: null,
-    dataConn: null,
-    outgoingCall: null,
-    incomingCall: null,
+    mqttClient: null,
+    brokerIndex: 0,
     roomCode: null,
     isHost: false,
     connected: false,
-    myPeerId: null,
     remotePeerId: null,
     myNickname: localStorage.getItem('duohub_nickname') || 'Jogador 1',
     friendNickname: 'Amigo',
     localScreenStream: null,
-    remoteScreenStream: null
+    remoteScreenStream: null,
+    pcOut: null,
+    pcIn: null,
+    joinRetryTimer: null,
+    joinTimeoutTimer: null
   };
 
   function emit(channel, payload) {
@@ -63,14 +101,6 @@
     return code;
   }
 
-  function setNickname(name) {
-    const clean = (name || '').trim().slice(0, 20) || 'Jogador';
-    state.myNickname = clean;
-    localStorage.setItem('duohub_nickname', clean);
-    send('sys', { type: 'nick', nickname: clean });
-    emit('status', getStatus());
-  }
-
   function getStatus() {
     return {
       roomCode: state.roomCode,
@@ -82,48 +112,159 @@
     };
   }
 
-  // Envio seguro com fragmentação automática para mensagens grandes (ex: fotos das cartas de RPG)
-  const incomingChunks = new Map();
+  function setNickname(name) {
+    const clean = (name || '').trim().slice(0, 20) || 'Jogador';
+    state.myNickname = clean;
+    localStorage.setItem('duohub_nickname', clean);
+    send('sys', { type: 'nick', nickname: clean });
+    emit('status', getStatus());
+  }
 
-  function send(channel, payload) {
-    if (!state.dataConn || !state.dataConn.open) return false;
+  function roomTopic() {
+    return `${TOPIC_PREFIX}${state.roomCode}/msg`;
+  }
+
+  function publishRaw(obj) {
+    if (!state.mqttClient || !state.mqttClient.connected || !state.roomCode) return false;
     try {
-      const raw = JSON.stringify({ ch: channel, data: payload });
-      const MAX_CHUNK = 48000;
-      if (raw.length <= MAX_CHUNK) {
-        state.dataConn.send(raw);
-      } else {
-        const msgId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-        const total = Math.ceil(raw.length / MAX_CHUNK);
-        for (let i = 0; i < total; i++) {
-          state.dataConn.send(
-            JSON.stringify({
-              __chunk: true,
-              id: msgId,
-              idx: i,
-              total,
-              part: raw.slice(i * MAX_CHUNK, (i + 1) * MAX_CHUNK)
-            })
-          );
-        }
-      }
+      state.mqttClient.publish(roomTopic(), JSON.stringify(obj), { qos: 0 });
       return true;
     } catch (err) {
-      console.error('Erro ao enviar P2P:', err);
+      console.error('Erro ao publicar MQTT:', err);
       return false;
     }
   }
 
-  function handleRawIncoming(rawMsg) {
-    let parsed = rawMsg;
-    if (typeof rawMsg === 'string') {
-      try {
-        parsed = JSON.parse(rawMsg);
-      } catch {
-        return;
-      }
+  // Envio com fragmentação automática (24 KB por pacote para passar liso em qualquer broker/rede)
+  function send(channel, payload) {
+    if (!state.mqttClient || !state.mqttClient.connected || !state.roomCode) return false;
+    const envelope = JSON.stringify({ sender: myClientId, ch: channel, data: payload });
+    const MAX_CHUNK = 24000;
+
+    if (envelope.length <= MAX_CHUNK) {
+      return publishRaw({ sender: myClientId, ch: channel, data: payload });
     }
+
+    const msgId = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+    const total = Math.ceil(envelope.length / MAX_CHUNK);
+    for (let i = 0; i < total; i++) {
+      publishRaw({
+        sender: myClientId,
+        __chunk: true,
+        id: msgId,
+        idx: i,
+        total,
+        part: envelope.slice(i * MAX_CHUNK, (i + 1) * MAX_CHUNK)
+      });
+    }
+    return true;
+  }
+
+  function clearJoinTimers() {
+    if (state.joinRetryTimer) {
+      clearInterval(state.joinRetryTimer);
+      state.joinRetryTimer = null;
+    }
+    if (state.joinTimeoutTimer) {
+      clearTimeout(state.joinTimeoutTimer);
+      state.joinTimeoutTimer = null;
+    }
+  }
+
+  // ==================== WEBRTC NATIVO (PARA TELA DO AMIGO) ====================
+  function closePeerConnections() {
+    if (state.pcOut) {
+      try { state.pcOut.close(); } catch {}
+      state.pcOut = null;
+    }
+    if (state.pcIn) {
+      try { state.pcIn.close(); } catch {}
+      state.pcIn = null;
+    }
+    state.remoteScreenStream = null;
+    emit('remote-stream', null);
+  }
+
+  async function publishScreenStream(stream) {
+    state.localScreenStream = stream;
+    if (state.pcOut) {
+      try { state.pcOut.close(); } catch {}
+      state.pcOut = null;
+    }
+
+    if (!stream) {
+      send('sys', { type: 'stream-stopped' });
+      return;
+    }
+
+    if (!state.connected) return;
+
+    try {
+      const pc = new RTCPeerConnection(ICE_CONFIG);
+      state.pcOut = pc;
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      pc.onicecandidate = (e) => {
+        if (e.candidate) {
+          send('rtc', { type: 'ice-to-in', candidate: e.candidate });
+        }
+      };
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      send('rtc', { type: 'offer', sdp: pc.localDescription });
+    } catch (err) {
+      console.error('Erro ao iniciar oferta WebRTC:', err);
+      showToast('Erro ao transmitir vídeo da tela.');
+    }
+  }
+
+  async function handleRtcMessage(data) {
+    if (!data) return;
+    try {
+      if (data.type === 'offer' && data.sdp) {
+        if (state.pcIn) {
+          try { state.pcIn.close(); } catch {}
+        }
+        const pc = new RTCPeerConnection(ICE_CONFIG);
+        state.pcIn = pc;
+
+        const inboundStream = new MediaStream();
+        pc.ontrack = (ev) => {
+          ev.streams[0]?.getTracks().forEach((t) => inboundStream.addTrack(t));
+          if (!ev.streams[0]) inboundStream.addTrack(ev.track);
+          state.remoteScreenStream = inboundStream;
+          emit('remote-stream', inboundStream);
+        };
+
+        pc.onicecandidate = (e) => {
+          if (e.candidate) {
+            send('rtc', { type: 'ice-to-out', candidate: e.candidate });
+          }
+        };
+
+        await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        send('rtc', { type: 'answer', sdp: pc.localDescription });
+        showToast(`Recebendo transmissão de tela de ${state.friendNickname}!`);
+      } else if (data.type === 'answer' && data.sdp && state.pcOut) {
+        await state.pcOut.setRemoteDescription(new RTCSessionDescription(data.sdp));
+      } else if (data.type === 'ice-to-in' && data.candidate && state.pcIn) {
+        await state.pcIn.addIceCandidate(new RTCIceCandidate(data.candidate));
+      } else if (data.type === 'ice-to-out' && data.candidate && state.pcOut) {
+        await state.pcOut.addIceCandidate(new RTCIceCandidate(data.candidate));
+      }
+    } catch (err) {
+      console.warn('Aviso WebRTC vídeo:', err);
+    }
+  }
+
+  // ==================== TRATAMENTO DE MENSAGENS RECEBIDAS ====================
+  function handleIncomingObject(parsed) {
     if (!parsed || typeof parsed !== 'object') return;
+    if (parsed.sender === myClientId) return;
 
     if (parsed.__chunk) {
       let entry = incomingChunks.get(parsed.id);
@@ -137,25 +278,71 @@
       }
       if (entry.received === parsed.total) {
         incomingChunks.delete(parsed.id);
-        const fullJson = entry.parts.join('');
-        handleRawIncoming(fullJson);
+        try {
+          handleIncomingObject(JSON.parse(entry.parts.join('')));
+        } catch {}
       }
       return;
     }
 
-    const { ch, data } = parsed;
+    const { ch, data, sender } = parsed;
+
+    if (ch === 'rtc') {
+      handleRtcMessage(data);
+      return;
+    }
+
     if (ch === 'sys') {
-      if (data.type === 'hello') {
+      if (data.type === 'join') {
+        // Outro jogador entrou na sala!
+        state.connected = true;
+        state.remotePeerId = sender;
         state.friendNickname = data.nickname || 'Amigo';
+        clearJoinTimers();
+
+        send('sys', { type: 'welcome', nickname: state.myNickname });
         emit('status', getStatus());
         emit('peer-ready', getStatus());
-        showToast(`${state.friendNickname} está conectado com você!`);
+        emit('conn-message', `Conectado na sala ${state.roomCode} com ${state.friendNickname}!`);
+        showToast(`${state.friendNickname} entrou na sala!`);
+
+        if (state.localScreenStream) {
+          setTimeout(() => publishScreenStream(state.localScreenStream), 300);
+        }
+      } else if (data.type === 'welcome') {
+        if (!state.connected) {
+          state.connected = true;
+          state.remotePeerId = sender;
+          state.friendNickname = data.nickname || 'Amigo';
+          clearJoinTimers();
+
+          emit('status', getStatus());
+          emit('peer-ready', getStatus());
+          emit('conn-message', `Conectado na sala ${state.roomCode} com ${state.friendNickname}!`);
+          showToast(`Conectado com ${state.friendNickname}!`);
+
+          if (state.localScreenStream) {
+            setTimeout(() => publishScreenStream(state.localScreenStream), 300);
+          }
+        }
       } else if (data.type === 'nick') {
         state.friendNickname = data.nickname || 'Amigo';
         emit('status', getStatus());
       } else if (data.type === 'stream-stopped') {
+        if (state.pcIn) {
+          try { state.pcIn.close(); } catch {}
+          state.pcIn = null;
+        }
         state.remoteScreenStream = null;
         emit('remote-stream', null);
+      } else if (data.type === 'bye') {
+        state.connected = false;
+        state.remotePeerId = null;
+        closePeerConnections();
+        emit('peer-left', getStatus());
+        emit('status', getStatus());
+        emit('conn-message', `${state.friendNickname} saiu da sala ${state.roomCode}.`);
+        showToast(`${state.friendNickname} desconectou.`);
       }
       return;
     }
@@ -165,192 +352,80 @@
     }
   }
 
-  function createPeerInstance(customId = undefined) {
-    if (typeof window.Peer === 'undefined') {
-      showToast('Aguardando biblioteca PeerJS carregar...');
-      return null;
+  // ==================== CONEXÃO AO BROKER WEBSOCKET ====================
+  function connectToBroker(onConnected) {
+    if (typeof window.mqtt === 'undefined') {
+      showToast('Aguardando biblioteca de rede carregar...');
+      return;
     }
-    return new window.Peer(customId, {
-      debug: 1,
-      config: {
-        iceCandidatePoolSize: 10,
-        iceServers: [
-          { urls: 'stun:stun.l.google.com:19302' },
-          { urls: 'stun:stun1.l.google.com:19302' },
-          { urls: 'stun:stun2.l.google.com:19302' },
-          { urls: 'stun:stun.relay.metered.ca:80' },
-          {
-            urls: 'turn:standard.relay.metered.ca:80',
-            username: 'e8dd65b92f6dde64e52452f0',
-            credential: 'uWdWNmkhvyqTWB2a'
-          },
-          {
-            urls: 'turn:standard.relay.metered.ca:80?transport=tcp',
-            username: 'e8dd65b92f6dde64e52452f0',
-            credential: 'uWdWNmkhvyqTWB2a'
-          },
-          {
-            urls: 'turn:standard.relay.metered.ca:443',
-            username: 'e8dd65b92f6dde64e52452f0',
-            credential: 'uWdWNmkhvyqTWB2a'
-          },
-          {
-            urls: 'turns:standard.relay.metered.ca:443?transport=tcp',
-            username: 'e8dd65b92f6dde64e52452f0',
-            credential: 'uWdWNmkhvyqTWB2a'
-          }
-        ]
-      }
+
+    const brokerUrl = BROKERS[state.brokerIndex % BROKERS.length];
+    let settled = false;
+
+    const client = window.mqtt.connect(brokerUrl, {
+      clientId: myClientId,
+      clean: true,
+      connectTimeout: 6000,
+      reconnectPeriod: 3000
     });
-  }
+    state.mqttClient = client;
 
-  function attachPeerMediaAndErrors(p) {
-    p.on('disconnected', () => {
-      if (!p.destroyed) {
-        emit('conn-message', 'Reconectando ao servidor de sinalização...');
-        try { p.reconnect(); } catch {}
-      }
-    });
-
-    p.on('call', (call) => {
-      if (state.incomingCall && state.incomingCall !== call) {
-        try { state.incomingCall.close(); } catch {}
-      }
-      state.incomingCall = call;
-      state.remotePeerId = call.peer;
-      call.answer();
-
-      call.on('stream', (remoteStream) => {
-        state.remoteScreenStream = remoteStream;
-        emit('remote-stream', remoteStream);
-        showToast(`Recebendo transmissão de tela de ${state.friendNickname}!`);
-      });
-
-      call.on('close', () => {
-        state.remoteScreenStream = null;
-        emit('remote-stream', null);
-      });
-    });
-
-    p.on('error', (err) => {
-      if (err.type === 'unavailable-id') {
-        showToast('Código ocupado, gerando novo código...');
-        createRoom();
-      } else if (err.type === 'peer-unavailable') {
-        showToast('Sala não encontrada! Confira se seu amigo está com a aba aberta.');
-        disconnect(true);
-        emit('conn-message', 'Sala não encontrada. Peça para seu amigo criar uma nova sala.');
-      } else if (err.type === 'network' || err.type === 'server-error' || err.type === 'socket-error') {
-        emit('conn-message', 'Erro de rede com o servidor PeerJS. Tente novamente.');
-        showToast('Falha na rede ao falar com o servidor de salas.');
-      } else {
-        emit('conn-message', `Erro de conexão: ${err.type || err.message}`);
-        showToast('Aviso de rede: ' + (err.type || err.message));
-      }
-    });
-  }
-
-  let connectTimeoutId = null;
-
-  function clearConnectTimeout() {
-    if (connectTimeoutId) {
-      clearTimeout(connectTimeoutId);
-      connectTimeoutId = null;
-    }
-  }
-
-  function bindDataConn(conn) {
-    if (state.dataConn && state.dataConn !== conn) {
-      try { state.dataConn.close(); } catch {}
-    }
-    state.dataConn = conn;
-    state.remotePeerId = conn.peer;
-
-    clearConnectTimeout();
-    connectTimeoutId = setTimeout(() => {
-      if (!state.connected && state.dataConn === conn) {
-        emit('conn-message', 'Tempo esgotado no túnel P2P (NAT/Firewall). Tente inverter quem cria a sala ou reconectar.');
-        showToast('Conexão demorou demais (bloqueio de rede/NAT). Tente inverter quem cria a sala!');
-      }
-    }, 15000);
-
-    if (conn.peerConnection) {
-      conn.peerConnection.addEventListener('iceconnectionstatechange', () => {
-        const iceState = conn.peerConnection.iceConnectionState;
-        if (iceState === 'checking') {
-          emit('conn-message', 'Negociando conexão direta / TURN com seu amigo...');
-        } else if (iceState === 'failed') {
-          clearConnectTimeout();
-          emit('conn-message', 'Falha no túnel WebRTC (NAT restrito). Tente inverter quem cria a sala.');
-          showToast('Falha no túnel de rede (NAT). Tentem inverter quem cria a sala!');
+    const fallbackTimer = setTimeout(() => {
+      if (!settled && state.mqttClient === client) {
+        settled = true;
+        try { client.end(true); } catch {}
+        state.brokerIndex += 1;
+        if (state.brokerIndex < BROKERS.length) {
+          emit('conn-message', 'Tentando servidor alternativo...');
+          connectToBroker(onConnected);
+        } else {
+          emit('conn-message', 'Não foi possível alcançar o servidor de salas. Verifique sua internet.');
+          showToast('Sem resposta dos servidores WebSocket.');
         }
-      });
-    }
-
-    conn.on('open', () => {
-      clearConnectTimeout();
-      state.connected = true;
-      send('sys', {
-        type: 'hello',
-        nickname: state.myNickname,
-        peerId: state.peer ? state.peer.id : null
-      });
-      emit('status', getStatus());
-      emit('conn-message', `Conectado na sala ${state.roomCode} com ${state.friendNickname}!`);
-
-      if (state.localScreenStream) {
-        setTimeout(() => publishScreenStream(state.localScreenStream), 300);
       }
+    }, 6500);
+
+    client.on('connect', () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fallbackTimer);
+
+      client.subscribe(roomTopic(), { qos: 0 }, (err) => {
+        if (err) {
+          emit('conn-message', 'Erro ao entrar no canal da sala.');
+          return;
+        }
+        onConnected();
+      });
     });
 
-    conn.on('data', handleRawIncoming);
-
-    conn.on('error', (err) => {
-      clearConnectTimeout();
-      emit('conn-message', `Erro no canal de dados: ${err && err.message ? err.message : 'desconhecido'}`);
+    client.on('message', (_topic, payload) => {
+      try {
+        const text = typeof payload === 'string' ? payload : new TextDecoder().decode(payload);
+        handleIncomingObject(JSON.parse(text));
+      } catch {}
     });
 
-    conn.on('close', () => {
-      clearConnectTimeout();
-      state.connected = false;
-      state.remotePeerId = null;
-      state.remoteScreenStream = null;
-      emit('remote-stream', null);
-      emit('peer-left', getStatus());
-      emit('status', getStatus());
-      if (state.isHost && state.peer && !state.peer.destroyed) {
-        emit('conn-message', `${state.friendNickname} desconectou. Aguardando retorno na sala ${state.roomCode}...`);
-        showToast(`${state.friendNickname} saiu da sala.`);
-      } else {
-        emit('conn-message', 'Conexão encerrada.');
-      }
+    client.on('error', () => {
+      // Fallback timer cuida de trocar de broker se falhar na conexão inicial
     });
   }
 
   function createRoom() {
     disconnect(true);
+    state.brokerIndex = 0;
     const code = generateRoomCode();
     state.roomCode = code;
     state.isHost = true;
 
     emit('status', getStatus());
-    emit('conn-message', 'Criando sala P2P...');
+    emit('conn-message', 'Criando sala via WebSocket...');
 
-    const p = createPeerInstance(`${PEER_PREFIX}${code}`);
-    if (!p) return;
-    state.peer = p;
-    attachPeerMediaAndErrors(p);
-
-    p.on('open', (id) => {
-      state.myPeerId = id;
+    connectToBroker(() => {
       emit('status', getStatus());
       emit('room-created', code);
-      emit('conn-message', `Sala ${code} ativa! Envie o código ou link ao seu amigo.`);
-      showToast(`Sala ${code} criada!`);
-    });
-
-    p.on('connection', (conn) => {
-      bindDataConn(conn);
+      emit('conn-message', `Sala ${code} ativa! Envie o código ou link para seu amigo.`);
+      showToast(`Sala ${code} pronta!`);
     });
   }
 
@@ -362,48 +437,49 @@
     }
 
     disconnect(true);
+    state.brokerIndex = 0;
     state.roomCode = code;
     state.isHost = false;
 
     emit('status', getStatus());
     emit('conn-message', `Conectando à sala ${code}...`);
 
-    const p = createPeerInstance();
-    if (!p) return;
-    state.peer = p;
-    attachPeerMediaAndErrors(p);
+    connectToBroker(() => {
+      const sendJoin = () => {
+        send('sys', { type: 'join', nickname: state.myNickname });
+      };
+      sendJoin();
+      state.joinRetryTimer = setInterval(() => {
+        if (!state.connected) sendJoin();
+      }, 1500);
 
-    p.on('open', (id) => {
-      state.myPeerId = id;
-      const conn = p.connect(`${PEER_PREFIX}${code}`, { reliable: true });
-      bindDataConn(conn);
+      state.joinTimeoutTimer = setTimeout(() => {
+        if (!state.connected) {
+          clearJoinTimers();
+          emit('conn-message', `Ninguém respondeu na sala ${code}. Confira se seu amigo está com a sala aberta!`);
+          showToast('Sala não respondeu. Confira o código com seu amigo.');
+        }
+      }, 14000);
     });
   }
 
   function disconnect(silent = false) {
-    clearConnectTimeout();
-    if (state.outgoingCall) {
-      try { state.outgoingCall.close(); } catch {}
-      state.outgoingCall = null;
+    clearJoinTimers();
+    if (state.connected) {
+      send('sys', { type: 'bye' });
     }
-    if (state.incomingCall) {
-      try { state.incomingCall.close(); } catch {}
-      state.incomingCall = null;
+    closePeerConnections();
+
+    if (state.mqttClient) {
+      try { state.mqttClient.end(true); } catch {}
+      state.mqttClient = null;
     }
-    if (state.dataConn) {
-      try { state.dataConn.close(); } catch {}
-      state.dataConn = null;
-    }
-    if (state.peer) {
-      try { state.peer.destroy(); } catch {}
-      state.peer = null;
-    }
+
     state.connected = false;
     state.roomCode = null;
     state.isHost = false;
     state.remotePeerId = null;
-    state.remoteScreenStream = null;
-    emit('remote-stream', null);
+
     emit('status', getStatus());
     if (!silent) {
       emit('conn-message', 'Nenhuma sala conectada no momento.');
@@ -411,23 +487,11 @@
     }
   }
 
-  function publishScreenStream(stream) {
-    state.localScreenStream = stream;
-    if (!stream) {
-      if (state.outgoingCall) {
-        try { state.outgoingCall.close(); } catch {}
-        state.outgoingCall = null;
-      }
-      send('sys', { type: 'stream-stopped' });
-      return;
+  window.addEventListener('beforeunload', () => {
+    if (state.connected) {
+      send('sys', { type: 'bye' });
     }
-    if (state.peer && state.remotePeerId && state.connected) {
-      if (state.outgoingCall) {
-        try { state.outgoingCall.close(); } catch {}
-      }
-      state.outgoingCall = state.peer.call(state.remotePeerId, stream);
-    }
-  }
+  });
 
   function getInviteLink() {
     const url = new URL(window.location.href);
@@ -437,7 +501,6 @@
     return url.toString();
   }
 
-  // Utilidade global para redimensionar imagens enviadas pelo usuário (cartas RPG / capas Gameboxd)
   function resizeImageFile(file, maxDim = 400, quality = 0.78) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
