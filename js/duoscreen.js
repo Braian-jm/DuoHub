@@ -25,6 +25,7 @@
   const btnCaptureLocalFriend = document.getElementById('btnCaptureLocalFriend');
   const btnLocalFriendCard = document.getElementById('btnLocalFriendCard');
   const btnPipFriend = document.getElementById('btnPipFriend');
+  const btnRefreshFriendVideo = document.getElementById('btnRefreshFriendVideo');
   const btnMuteFriend = document.getElementById('btnMuteFriend');
   const friendVolume = document.getElementById('friendVolume');
   const iconVolOn = document.getElementById('iconVolOn');
@@ -568,13 +569,41 @@
     }
   }
 
+  function updateMuteIcons() {
+    const isMuted = friendVideo.muted || friendVideo.volume === 0;
+    iconVolOn.classList.toggle('hidden', isMuted);
+    iconVolOff.classList.toggle('hidden', !isMuted);
+  }
+
   function setFriendVideoStream(stream, label) {
-    friendVideo.srcObject = stream;
+    if (friendVideo.srcObject !== stream) {
+      friendVideo.srcObject = stream;
+    }
     friendPlaceholder.classList.add('hidden');
     friendResBadge.textContent = label;
     friendResBadge.classList.remove('hidden');
-    friendVideo.play().catch(() => {});
+
+    const tryPlay = () => {
+      const p = friendVideo.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          // Navegador bloqueou autoplay com som: muta temporariamente para o vídeo NUNCA ficar preto/pausado!
+          friendVideo.muted = true;
+          updateMuteIcons();
+          friendVideo.play().catch(() => {});
+          DuoNet.showToast('Vídeo iniciado no mudo (bloqueio do navegador). Clique no ícone de volume para ouvir!', 4200);
+        });
+      }
+    };
+
+    tryPlay();
   }
+
+  friendVideo.addEventListener('loadedmetadata', () => {
+    if (friendVideo.videoWidth > 0) {
+      friendResBadge.textContent = `${friendVideo.videoWidth}×${friendVideo.videoHeight}`;
+    }
+  });
 
   function clearFriendVideoStream() {
     friendVideo.srcObject = null;
@@ -585,11 +614,30 @@
   // Integração com DuoNet
   DuoNet.on('remote-stream', (remoteStream) => {
     if (remoteStream) {
-      setFriendVideoStream(remoteStream, 'P2P Ao Vivo');
+      setFriendVideoStream(remoteStream, 'Conectando vídeo...');
     } else if (!localFriendStream) {
       clearFriendVideoStream();
     }
   });
+
+  DuoNet.on('rtc-state', (iceState) => {
+    if (!DuoNet.getStatus().hasRemoteStream) return;
+    if (iceState === 'connected' || iceState === 'completed') {
+      friendResBadge.textContent = friendVideo.videoWidth > 0
+        ? `${friendVideo.videoWidth}×${friendVideo.videoHeight}`
+        : 'P2P Ao Vivo';
+    } else if (iceState === 'checking') {
+      friendResBadge.textContent = 'Conectando vídeo...';
+    } else if (iceState === 'disconnected' || iceState === 'failed') {
+      friendResBadge.textContent = 'Reconectando...';
+    }
+  });
+
+  if (btnRefreshFriendVideo) {
+    btnRefreshFriendVideo.addEventListener('click', () => {
+      DuoNet.requestScreenOffer();
+    });
+  }
 
   DuoNet.on('status', (st) => {
     friendWinTitle.textContent = st.connected ? `Tela de ${st.friendNickname}` : 'Tela do Amigo';

@@ -186,6 +186,206 @@
     }
   });
 
+  // ==================== TEMA & PLANO DE FUNDO ====================
+  const THEME_STORAGE_KEY = 'duohub_theme_v1';
+  const btnOpenThemeModal = document.getElementById('btnOpenThemeModal');
+  const themeModalBackdrop = document.getElementById('themeModalBackdrop');
+  const btnCloseThemeModal = document.getElementById('btnCloseThemeModal');
+  const btnCloseThemeDone = document.getElementById('btnCloseThemeDone');
+  const btnResetTheme = document.getElementById('btnResetTheme');
+
+  const themeColorPrimary = document.getElementById('themeColorPrimary');
+  const themeColorPrimaryHex = document.getElementById('themeColorPrimaryHex');
+  const themeColorSecondary = document.getElementById('themeColorSecondary');
+  const themeColorSecondaryHex = document.getElementById('themeColorSecondaryHex');
+  const themePresetBtns = document.querySelectorAll('#themePresetsGrid .theme-preset-btn');
+  const bgPresetBtns = document.querySelectorAll('#bgPresetsGrid .pill-btn');
+
+  const bgSolidRow = document.getElementById('bgSolidRow');
+  const themeBgSolidColor = document.getElementById('themeBgSolidColor');
+  const bgImageRow = document.getElementById('bgImageRow');
+  const themeBgImageUrl = document.getElementById('themeBgImageUrl');
+  const themeBgImageFile = document.getElementById('themeBgImageFile');
+  const themeBgDim = document.getElementById('themeBgDim');
+  const themeBgDimVal = document.getElementById('themeBgDimVal');
+
+  const THEME_PRESETS = {
+    indigo: { primary: '#3b82f6', secondary: '#8b5cf6' },
+    emerald: { primary: '#06b6d4', secondary: '#10b981' },
+    crimson: { primary: '#ef4444', secondary: '#f97316' },
+    synth: { primary: '#ec4899', secondary: '#8b5cf6' },
+    amber: { primary: '#f59e0b', secondary: '#eab308' }
+  };
+
+  const DEFAULT_THEME = {
+    primary: '#3b82f6',
+    secondary: '#8b5cf6',
+    bgMode: 'grid',
+    solidColor: '#090b10',
+    imageUrl: '',
+    imageDim: 55
+  };
+
+  let themeCfg = { ...DEFAULT_THEME };
+  try {
+    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    if (savedTheme) themeCfg = { ...DEFAULT_THEME, ...JSON.parse(savedTheme) };
+  } catch {}
+
+  function hexToRgba(hex, alpha) {
+    const clean = (hex || '#3b82f6').replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+    const n = parseInt(full, 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function applyTheme(save = true) {
+    const root = document.documentElement;
+    root.style.setProperty('--accent-me', themeCfg.primary);
+    root.style.setProperty('--accent-me-glow', hexToRgba(themeCfg.primary, 0.28));
+    root.style.setProperty('--accent-friend', themeCfg.secondary);
+    root.style.setProperty('--accent-friend-glow', hexToRgba(themeCfg.secondary, 0.28));
+    root.style.setProperty('--border-active', hexToRgba(themeCfg.primary, 0.58));
+
+    const body = document.body;
+    body.style.backgroundColor = themeCfg.bgMode === 'solid' ? themeCfg.solidColor : '#090b10';
+
+    if (themeCfg.bgMode === 'grid') {
+      body.style.backgroundImage = `
+        radial-gradient(circle at 15% 20%, ${hexToRgba(themeCfg.secondary, 0.11)} 0%, transparent 45%),
+        radial-gradient(circle at 85% 80%, ${hexToRgba(themeCfg.primary, 0.11)} 0%, transparent 45%),
+        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px)
+      `;
+      body.style.backgroundSize = '100% 100%, 100% 100%, 36px 36px, 36px 36px';
+      body.style.backgroundPosition = 'center';
+    } else if (themeCfg.bgMode === 'aurora') {
+      body.style.backgroundImage = `
+        radial-gradient(ellipse at 20% 10%, ${hexToRgba(themeCfg.secondary, 0.34)} 0%, transparent 55%),
+        radial-gradient(ellipse at 80% 90%, ${hexToRgba(themeCfg.primary, 0.34)} 0%, transparent 55%),
+        radial-gradient(circle at 50% 50%, rgba(15, 23, 42, 0.9) 0%, #05070c 100%)
+      `;
+      body.style.backgroundSize = 'cover';
+    } else if (themeCfg.bgMode === 'sunset') {
+      body.style.backgroundImage = `
+        linear-gradient(155deg, ${hexToRgba(themeCfg.secondary, 0.32)} 0%, #110b22 48%, ${hexToRgba(themeCfg.primary, 0.28)} 100%)
+      `;
+      body.style.backgroundSize = 'cover';
+    } else if (themeCfg.bgMode === 'solid') {
+      body.style.backgroundImage = 'none';
+    } else if (themeCfg.bgMode === 'image') {
+      if (themeCfg.imageUrl) {
+        const dim = (Number(themeCfg.imageDim) || 55) / 100;
+        body.style.backgroundImage = `linear-gradient(rgba(5, 7, 12, ${dim}), rgba(5, 7, 12, ${dim})), url("${themeCfg.imageUrl}")`;
+        body.style.backgroundSize = 'cover';
+        body.style.backgroundPosition = 'center';
+      } else {
+        body.style.backgroundImage = 'none';
+      }
+    }
+
+    // Sincroniza controles do modal
+    themeColorPrimary.value = themeCfg.primary;
+    themeColorPrimaryHex.textContent = themeCfg.primary;
+    themeColorSecondary.value = themeCfg.secondary;
+    themeColorSecondaryHex.textContent = themeCfg.secondary;
+    themeBgSolidColor.value = themeCfg.solidColor;
+    themeBgDim.value = String(themeCfg.imageDim);
+    themeBgDimVal.textContent = `${themeCfg.imageDim}%`;
+    if (themeCfg.imageUrl && !themeCfg.imageUrl.startsWith('data:')) {
+      themeBgImageUrl.value = themeCfg.imageUrl;
+    }
+
+    bgPresetBtns.forEach((b) => b.classList.toggle('active', b.dataset.bg === themeCfg.bgMode));
+    bgSolidRow.classList.toggle('hidden', themeCfg.bgMode !== 'solid');
+    bgImageRow.classList.toggle('hidden', themeCfg.bgMode !== 'image');
+
+    if (save) {
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(themeCfg));
+      } catch {
+        DuoNet.showToast('Imagem muito grande para salvar no cache local, mas está aplicada agora!');
+      }
+    }
+  }
+
+  btnOpenThemeModal.addEventListener('click', () => themeModalBackdrop.classList.remove('hidden'));
+  btnCloseThemeModal.addEventListener('click', () => themeModalBackdrop.classList.add('hidden'));
+  btnCloseThemeDone.addEventListener('click', () => themeModalBackdrop.classList.add('hidden'));
+  themeModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === themeModalBackdrop) themeModalBackdrop.classList.add('hidden');
+  });
+
+  themePresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const p = THEME_PRESETS[btn.dataset.preset];
+      if (!p) return;
+      themeCfg.primary = p.primary;
+      themeCfg.secondary = p.secondary;
+      applyTheme(true);
+    });
+  });
+
+  themeColorPrimary.addEventListener('input', () => {
+    themeCfg.primary = themeColorPrimary.value;
+    applyTheme(true);
+  });
+
+  themeColorSecondary.addEventListener('input', () => {
+    themeCfg.secondary = themeColorSecondary.value;
+    applyTheme(true);
+  });
+
+  bgPresetBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      themeCfg.bgMode = btn.dataset.bg;
+      applyTheme(true);
+    });
+  });
+
+  themeBgSolidColor.addEventListener('input', () => {
+    themeCfg.solidColor = themeBgSolidColor.value;
+    themeCfg.bgMode = 'solid';
+    applyTheme(true);
+  });
+
+  themeBgImageUrl.addEventListener('change', () => {
+    themeCfg.imageUrl = themeBgImageUrl.value.trim();
+    themeCfg.bgMode = 'image';
+    applyTheme(true);
+  });
+
+  themeBgImageFile.addEventListener('change', async () => {
+    const file = themeBgImageFile.files && themeBgImageFile.files[0];
+    if (!file) return;
+    try {
+      themeCfg.imageUrl = await DuoNet.resizeImageFile(file, 1440, 0.82);
+      themeCfg.bgMode = 'image';
+      themeBgImageUrl.value = '';
+      applyTheme(true);
+      DuoNet.showToast('Plano de fundo aplicado!');
+    } catch {
+      DuoNet.showToast('Erro ao carregar imagem de fundo.');
+    }
+  });
+
+  themeBgDim.addEventListener('input', () => {
+    themeCfg.imageDim = Number(themeBgDim.value);
+    applyTheme(true);
+  });
+
+  btnResetTheme.addEventListener('click', () => {
+    themeCfg = { ...DEFAULT_THEME };
+    themeBgImageUrl.value = '';
+    applyTheme(true);
+    DuoNet.showToast('Tema restaurado para o padrão.');
+  });
+
+  applyTheme(false);
+
   window.DuoHub = {
     getCurrentTab: () => currentTab,
     switchTab,

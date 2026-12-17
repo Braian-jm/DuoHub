@@ -149,9 +149,9 @@ body.is-interacting iframe {
 
 .nav-tab.active {
   color: #fff;
-  background: linear-gradient(180deg, rgba(99, 102, 241, 0.24), rgba(99, 102, 241, 0.14));
-  border-color: rgba(129, 140, 248, 0.38);
-  box-shadow: 0 2px 12px rgba(99, 102, 241, 0.18);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent-me) 26%, transparent), color-mix(in srgb, var(--accent-friend) 16%, transparent));
+  border-color: var(--border-active);
+  box-shadow: 0 2px 12px var(--accent-me-glow);
 }
 
 /* Status Sala */
@@ -222,14 +222,14 @@ body.is-interacting iframe {
 .file-btn { cursor: pointer; }
 
 .btn-primary {
-  background: linear-gradient(180deg, #3b82f6, #2563eb);
-  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.28);
+  background: linear-gradient(180deg, var(--accent-me), color-mix(in srgb, var(--accent-me) 78%, #000));
+  box-shadow: 0 2px 10px var(--accent-me-glow);
 }
 .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
 
 .btn-friend {
-  background: linear-gradient(180deg, #8b5cf6, #7c3aed);
-  box-shadow: 0 2px 10px rgba(124, 58, 237, 0.28);
+  background: linear-gradient(180deg, var(--accent-friend), color-mix(in srgb, var(--accent-friend) 78%, #000));
+  box-shadow: 0 2px 10px var(--accent-friend-glow);
 }
 .btn-friend:hover:not(:disabled) { filter: brightness(1.1); }
 
@@ -1188,6 +1188,116 @@ kbd {
   background: rgba(19, 24, 36, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255, 255, 255, 0.15);
   color: var(--text-primary); padding: 10px 14px; border-radius: 10px; font-size: 0.82rem; font-weight: 500;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+}
+
+/* Banner de Spin no Tetris + Modal de Tema */
+.tet-spin-banner {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-friend), var(--accent-me));
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.92rem;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.tet-spin-banner.pop {
+  animation: spinPop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes spinPop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.7); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+.theme-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.theme-section h4 {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.theme-presets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.theme-preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.theme-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--border-active);
+}
+
+.theme-preset-btn .swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.bg-presets-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(6, 9, 15, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 5px 10px;
+}
+
+.color-picker-row input[type="color"] {
+  width: 34px;
+  height: 26px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mono-tag {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.bg-image-controls {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 12px;
 }
 
 @media (max-width: 980px) {

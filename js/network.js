@@ -12,7 +12,7 @@
     iceServers: [
       { urls: 'stun:stun.l.google.com:19302' },
       { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun2.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
       { urls: 'stun:stun.relay.metered.ca:80' },
       {
         urls: 'turn:standard.relay.metered.ca:80',
@@ -55,6 +55,8 @@
     remoteScreenStream: null,
     pcOut: null,
     pcIn: null,
+    pendingIceOut: [],
+    pendingIceIn: [],
     joinRetryTimer: null,
     joinTimeoutTimer: null
   };
@@ -181,8 +183,21 @@
       try { state.pcIn.close(); } catch {}
       state.pcIn = null;
     }
+    state.pendingIceOut = [];
+    state.pendingIceIn = [];
     state.remoteScreenStream = null;
     emit('remote-stream', null);
+  }
+
+  async function flushIceQueue(pc, queue) {
+    while (queue.length > 0) {
+      const cand = queue.shift();
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch (err) {
+        console.warn('Erro ao aplicar ICE da fila:', err);
+      }
+    }
   }
 
   async function publishScreenStream(stream) {
@@ -191,6 +206,7 @@
       try { state.pcOut.close(); } catch {}
       state.pcOut = null;
     }
+    state.pendingIceOut = [];
 
     if (!stream) {
       send('sys', { type: 'stream-stopped' });
@@ -211,6 +227,13 @@
         }
       };
 
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed') {
+          showToast('Falha no túnel de vídeo. Tentando reconectar transmissão...');
+          publishScreenStream(state.localScreenStream);
+        }
+      };
+
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       send('rtc', { type: 'offer', sdp: pc.localDescription });
@@ -220,22 +243,45 @@
     }
   }
 
+  function requestScreenOffer() {
+    if (!state.connected) {
+      showToast('Conecte-se em uma sala primeiro.');
+      return;
+    }
+    send('rtc', { type: 'request-offer' });
+    showToast('Solicitando reconexão de vídeo ao seu amigo...');
+  }
+
   async function handleRtcMessage(data) {
     if (!data) return;
     try {
+      if (data.type === 'request-offer') {
+        if (state.localScreenStream) {
+          publishScreenStream(state.localScreenStream);
+        }
+        return;
+      }
+
       if (data.type === 'offer' && data.sdp) {
         if (state.pcIn) {
           try { state.pcIn.close(); } catch {}
         }
+        state.pendingIceIn = [];
         const pc = new RTCPeerConnection(ICE_CONFIG);
         state.pcIn = pc;
 
         const inboundStream = new MediaStream();
         pc.ontrack = (ev) => {
-          ev.streams[0]?.getTracks().forEach((t) => inboundStream.addTrack(t));
-          if (!ev.streams[0]) inboundStream.addTrack(ev.track);
+          const track = ev.track;
+          if (!inboundStream.getTracks().some((t) => t.id === track.id)) {
+            inboundStream.addTrack(track);
+          }
           state.remoteScreenStream = inboundStream;
           emit('remote-stream', inboundStream);
+
+          track.addEventListener('unmute', () => {
+            emit('remote-stream', inboundStream);
+          });
         };
 
         pc.onicecandidate = (e) => {
@@ -244,17 +290,36 @@
           }
         };
 
+        pc.oniceconnectionstatechange = () => {
+          emit('rtc-state', pc.iceConnectionState);
+          if (pc.iceConnectionState === 'failed') {
+            showToast('Conexão de vídeo falhou (NAT). Tentando reconectar...');
+            send('rtc', { type: 'request-offer' });
+          }
+        };
+
         await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        await flushIceQueue(pc, state.pendingIceIn);
+
         const answer = await pc.createAnswer();
         await pc.setLocalDescription(answer);
         send('rtc', { type: 'answer', sdp: pc.localDescription });
         showToast(`Recebendo transmissão de tela de ${state.friendNickname}!`);
       } else if (data.type === 'answer' && data.sdp && state.pcOut) {
         await state.pcOut.setRemoteDescription(new RTCSessionDescription(data.sdp));
+        await flushIceQueue(state.pcOut, state.pendingIceOut);
       } else if (data.type === 'ice-to-in' && data.candidate && state.pcIn) {
-        await state.pcIn.addIceCandidate(new RTCIceCandidate(data.candidate));
+        if (state.pcIn.remoteDescription && state.pcIn.remoteDescription.type) {
+          await state.pcIn.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } else {
+          state.pendingIceIn.push(data.candidate);
+        }
       } else if (data.type === 'ice-to-out' && data.candidate && state.pcOut) {
-        await state.pcOut.addIceCandidate(new RTCIceCandidate(data.candidate));
+        if (state.pcOut.remoteDescription && state.pcOut.remoteDescription.type) {
+          await state.pcOut.addIceCandidate(new RTCIceCandidate(data.candidate));
+        } else {
+          state.pendingIceOut.push(data.candidate);
+        }
       }
     } catch (err) {
       console.warn('Aviso WebRTC vídeo:', err);
@@ -541,6 +606,7 @@
     setNickname,
     getStatus,
     publishScreenStream,
+    requestScreenOffer,
     getInviteLink,
     showToast,
     resizeImageFile
